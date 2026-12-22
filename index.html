@@ -194,7 +194,7 @@
         '<div id="rqTimeBox"><label class="k">시간 (바뀌는 시각만)</label><div class="two"><input type="time" id="rqStart"> ~ <input type="time" id="rqEnd"></div>' +
         '<div class="hint" id="rqTimeHint"></div></div>' +
         '<label class="k">사유 (선택)</label><input id="rqMemo" maxlength="100" placeholder="예: 병원 진료">' +
-        '</div><button style="margin-top:18px" onclick="sendReq()">신청하기</button>' +
+        '</div><button id="rqSend" style="margin-top:18px" onclick="sendReq()">신청하기</button>' +
         '<div id="rqOut" class="sub"></div><div id="rqList" class="list">내 신청 불러오는 중입니다</div>' +
         (TAG ? '' : '<button class="ghost" onclick="homeView()">처음 화면</button>'));
       rqType(RQ.type);
@@ -216,18 +216,30 @@
     var ch = { type: x, date: v('rqDate'), to: x === '연차' ? v('rqTo') : '', start: TIMED[x] ? v('rqStart') : '', end: TIMED[x] ? v('rqEnd') : '',
       partner: x === '근무교환' ? v('rqPartner') : '', pdate: x === '근무교환' ? v('rqPdate') : '', memo: v('rqMemo') };
     var out = document.getElementById('rqOut');
+    var btn = document.getElementById('rqSend');
+    if (btn.disabled) return;
+    btn.disabled = true; btn.style.opacity = '.5';
+    var done = function () { btn.disabled = false; btn.style.opacity = ''; };
     out.className = 'sub'; out.textContent = '보내는 중입니다';
     call('apiRequestChange', token(), ch).then(function (r) {
+      done();
       if (!r.ok) { out.className = 'sub err'; out.textContent = r.msg; return; }
-      out.className = 'sub ok'; out.textContent = '신청했습니다. 원장님 승인을 기다립니다.';
+      out.className = 'sub ok'; out.textContent = r.duplicate ? '이미 같은 신청이 들어가 있습니다.' : '신청했습니다. 원장님 승인을 기다립니다.';
       document.getElementById('rqMemo').value = '';
       loadMyReqs();
-    }).catch(function (e) { out.className = 'sub err'; out.textContent = e && e.message ? e.message : '연결 오류'; });
+    }).catch(function (e) { done(); out.className = 'sub err'; out.textContent = e && e.message ? e.message : '연결 오류'; });
   };
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+  function md(d) {
+    if (!d) return '';
+    var p = String(d).split('-');
+    if (p.length !== 3) return esc(d);
+    return Number(p[1]) + '/' + Number(p[2]) + '(' + WD[new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay()] + ')';
+  }
   function reqLine(q, me) {
-    var t = esc(q.date) + (q.to ? ' ~ ' + esc(q.to) : '');
-    if (q.type === '근무교환') t += q.name === me ? ' 쉼, ' + esc(q.partner) + ' 님과 교환' + (q.pdate ? ' (' + esc(q.pdate) + ' 내가 근무)' : '')
-      : ' ' + esc(q.name) + ' 님 대신 근무' + (q.pdate ? ', ' + esc(q.pdate) + ' 쉼' : '');
+    var t = md(q.date) + (q.to ? '~' + md(q.to) : '');
+    if (q.type === '근무교환') t += q.name === me ? ' 쉼, ' + esc(q.partner) + ' 님과 교환' + (q.pdate ? ' (' + md(q.pdate) + ' 내가 근무)' : '')
+      : ' ' + esc(q.name) + ' 님 대신 근무' + (q.pdate ? ', ' + md(q.pdate) + ' 쉼' : '');
     if (q.start || q.end) t += ' ' + esc(q.start) + '~' + esc(q.end);
     return t;
   }
