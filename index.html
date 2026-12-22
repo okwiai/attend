@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>출퇴근 체크 · 연결한의원</title>
+<meta name="robots" content="noindex">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #f5f6f8; color: #1f2937; }
+  .wrap { max-width: 420px; margin: 0 auto; padding: 28px 20px; }
+  .brand { font-size: 14px; color: #6b7280; text-align: center; margin-bottom: 18px; }
+  .card { background: #fff; border-radius: 18px; padding: 28px 22px; box-shadow: 0 2px 10px rgba(0,0,0,.06); text-align: center; }
+  .big { font-size: 34px; font-weight: 700; margin: 10px 0 4px; }
+  .mid { font-size: 18px; margin: 6px 0; }
+  .sub { font-size: 14px; color: #6b7280; margin-top: 6px; line-height: 1.5; }
+  .ok { color: #15803d; } .warn { color: #b45309; } .err { color: #b91c1c; }
+  .badge { display: inline-block; font-size: 13px; padding: 3px 10px; border-radius: 999px; margin-top: 10px; }
+  .b-ok { background: #dcfce7; color: #166534; } .b-warn { background: #fef3c7; color: #92400e; }
+  input { width: 100%; font-size: 28px; letter-spacing: 8px; text-align: center; padding: 12px; border: 1px solid #d1d5db; border-radius: 12px; margin: 14px 0; }
+  button { width: 100%; font-size: 17px; padding: 14px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font-weight: 600; }
+  button.ghost { background: #eef2ff; color: #3730a3; margin-top: 10px; font-size: 15px; padding: 11px; }
+  .row { display: flex; gap: 8px; } .row button { flex: 1; }
+  .list { text-align: left; font-size: 14px; color: #374151; margin-top: 16px; border-top: 1px solid #eee; padding-top: 12px; }
+  .spinner { width: 34px; height: 34px; border: 4px solid #e5e7eb; border-top-color: #2563eb; border-radius: 50%; margin: 12px auto; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .hidden { display: none; }
+  .f { text-align: left; }
+  .f label.k { display: block; font-size: 14px; color: #6b7280; margin: 14px 0 6px; }
+  .f input, .f select { width: 100%; font-size: 16px; letter-spacing: 0; text-align: left; padding: 10px 12px; margin: 0; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; }
+  .f .two { display: flex; gap: 8px; align-items: center; } .f .two input { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 15px; cursor: pointer; }
+  .chips span.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .hint { font-size: 13px; color: #6b7280; margin-top: 4px; line-height: 1.4; }
+  .req { border-top: 1px solid #eee; padding: 10px 0; font-size: 14px; text-align: left; }
+  .st { font-size: 12px; padding: 2px 8px; border-radius: 999px; margin-left: 4px; }
+  .st-대기 { background: #fef3c7; color: #92400e; } .st-승인 { background: #dcfce7; color: #166534; } .st-거절, .st-취소 { background: #f3f4f6; color: #6b7280; }
+  .linkbtn { background: none; color: #2563eb; padding: 4px 0; font-size: 14px; width: auto; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">연결한의원 출퇴근</div>
+  <div class="card" id="view"><div class="spinner"></div><div class="sub">확인하는 중입니다</div></div>
+</div>
+<script>
+  // 구글 웹앱 주소. 이 페이지는 쿠키 없이 이 주소를 부르므로 구글 계정이 여러 개인 폰에서도 열린다.
+  var API = 'https://script.google.com/macros/s/AKfycbxrZmTrTKE1fOE5oP4oWDN05vSFu7BBqrl7P2YcYB85XQBLOu9WypnNRsb2fdTl0GBv/exec';
+  var QS = new URLSearchParams(location.search);
+  var TAG = (QS.get('t') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
+  var MODE = QS.get('p') === 'req' ? 'req' : '';
+  var KEY = 'yg_attend_token';
+  var view = document.getElementById('view');
+
+  function token() {
+    var t = null;
+    try { t = localStorage.getItem(KEY); } catch (e) {}
+    return t;
+  }
+  function newToken() {
+    var t = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    try { localStorage.setItem(KEY, t); } catch (e) {}
+    return t;
+  }
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args }),
+      credentials: 'omit',
+      redirect: 'follow',
+      cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('서버 응답 오류 (' + r.status + ')');
+      return r.json();
+    }).then(function (j) {
+      if (!j.ok) throw new Error(j.error || '서버 오류');
+      return j.result;
+    });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function show(html) { view.innerHTML = html; }
+  function busy(msg) { show('<div class="spinner"></div><div class="sub">' + esc(msg) + '</div>'); }
+  function fail(msg) { show('<div class="big err">기록 안 됨</div><div class="sub">' + esc(msg) + '</div><button class="ghost" onclick="start()">다시 시도</button>'); }
+
+  function getLocation() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) return resolve({ geo: 'unsupported' });
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve({ geo: 'timeout' }); } }, 9000);
+      navigator.geolocation.getCurrentPosition(function (p) {
+        if (done) return; done = true; clearTimeout(timer);
+        resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, geo: 'ok' });
+      }, function (err) {
+        if (done) return; done = true; clearTimeout(timer);
+        resolve({ geo: err && err.code === 1 ? 'denied' : 'error' });
+      }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+    });
+  }
+
+  function registerView() {
+    show('<div class="mid">처음 한 번만 등록합니다</div>' +
+      '<div class="sub">원장님께 받은 등록코드 6자리를 넣어 주세요.<br>등록한 뒤에는 태그만 찍으면 됩니다.</div>' +
+      '<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">' +
+      '<button onclick="doRegister()">등록하기</button>');
+  }
+  window.doRegister = function () {
+    var code = document.getElementById('code').value;
+    var t = token() || newToken();
+    busy('등록하는 중입니다');
+    call('apiRegister', code, t, TAG).then(function (r) {
+      if (!r.ok) { registerView(); view.insertAdjacentHTML('beforeend', '<div class="sub err">' + esc(r.msg) + '</div>'); return; }
+      show('<div class="big ok">' + esc(r.name) + '님</div><div class="sub">등록을 마쳤습니다. 지금 출퇴근을 기록합니다.</div>');
+      setTimeout(punch, 1200);
+    }).catch(function (e) { fail(e && e.message ? e.message : '연결 오류'); });
+  };
+
+  function punch(type) {
+    busy('위치를 확인하는 중입니다');
+    getLocation().then(function (loc) {
+      busy('기록하는 중입니다');
+      return call('apiPunch', { token: token(), tag: TAG, type: type || 'auto', lat: loc.lat, lng: loc.lng, acc: loc.acc, geo: loc.geo });
+    }).then(function (r) {
+      if (!r.ok) {
+        if (r.code === 'NOT_REGISTERED') { registerView(); return; }
+        return fail(r.msg);
+      }
+      var cls = r.type === '출근' ? 'ok' : 'warn';
+      var loc = r.judge === '확인' ? '<span class="badge b-ok">한의원 위치 확인</span>'
+        : '<span class="badge b-warn">위치 ' + esc(r.judge) + ' · 원장님이 확인합니다</span>';
+      var other = r.type === '출근' ? '퇴근' : '출근';
+      show('<div class="mid">' + esc(r.name) + '님</div>' +
+        '<div class="big ' + cls + '">' + esc(r.type) + ' ' + esc(r.time) + '</div>' +
+        (r.duplicate ? '<div class="sub">방금 기록한 내용입니다. 새로 기록하지 않았습니다.</div>' : '') +
+        (r.note ? '<div class="sub">' + esc(r.note) + '</div>' : '') + loc +
+        '<button class="ghost" onclick="fixLast(\'' + other + '\')">잘못 찍혔어요 · ' + other + '으로 바꾸기</button>' + REQ_BTN);
+    }).catch(function (e) { fail(e && e.message ? e.message : '연결 오류'); });
+  }
+  window.fixLast = function (type) {
+    busy('바꾸는 중입니다');
+    call('apiFixLast', token(), TAG, type).then(function (r) {
+      if (!r.ok) return fail(r.msg);
+      show('<div class="big ok">' + esc(r.type) + ' ' + esc(r.time) + '</div><div class="sub">' + esc(r.type) + '으로 바꿨습니다.</div>');
+    }).catch(function (e) { fail(e && e.message ? e.message : '연결 오류'); });
+  };
+
+  window.homeView = function homeView() {
+    var t = token();
+    if (!t) { show('<div class="mid">한의원 태그를 찍어 주세요</div><div class="sub">이 화면은 태그로 열어야 기록됩니다.</div>'); return; }
+    call('apiWhoAmI', t).then(function (r) {
+      if (!r.registered) { show('<div class="mid">등록되지 않은 폰입니다</div><div class="sub">한의원 태그를 찍고 등록코드를 넣어 주세요.</div>'); return; }
+      var list = r.today.length ? r.today.map(function (x) { return esc(x.type) + ' ' + esc(x.time); }).join('<br>') : '오늘 기록 없음';
+      show('<div class="mid">' + esc(r.name) + '님</div><div class="sub">한의원 태그를 찍으면 기록됩니다.</div><div class="list">오늘<br>' + list + '</div>' + REQ_BTN);
+    }).catch(function (e) { fail(e && e.message ? e.message : '연결 오류'); });
+  }
+
+  /* ---------- 연차·근무변경 신청 ---------- */
+  var REQ_BTN = '<button class="ghost" onclick="reqView()">연차·반차·근무변경 신청</button>';
+  var RQ = { type: '연차', info: null };
+  var TIMED = { '반차': 1, '근무변경': 1 };
+  window.reqView = function () {
+    var t = token();
+    if (!t) { show('<div class="mid">등록된 폰에서만 신청할 수 있습니다</div><div class="sub">한의원 태그를 찍고 등록코드를 넣어 주세요.</div>'); return; }
+    busy('불러오는 중입니다');
+    call('apiStaffInfo', t).then(function (r) {
+      if (!r.registered) { show('<div class="mid">등록되지 않은 폰입니다</div><div class="sub">한의원 태그를 찍고 등록코드를 넣어 주세요.</div>'); return; }
+      RQ.info = r;
+      var opts = r.staff.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+      show('<div class="mid">' + esc(r.name) + '님 신청</div><div class="sub">원장님이 승인하면 출근부에 반영됩니다.</div>' +
+        '<div class="f">' +
+        '<label class="k">종류</label><div class="chips" id="rqTypes">' +
+        ['연차', '반차', '근무변경', '근무교환'].map(function (x) { return '<span onclick="rqType(\'' + x + '\')">' + x + '</span>'; }).join('') + '</div>' +
+        '<label class="k" id="rqDateK">날짜</label><input type="date" id="rqDate" value="' + esc(r.today) + '">' +
+        '<div id="rqToBox"><label class="k">끝 날짜 (여러 날이면)</label><input type="date" id="rqTo"></div>' +
+        '<div id="rqSwapBox"><label class="k">바꿀 직원</label><select id="rqPartner">' + opts + '</select>' +
+        '<label class="k">내가 대신 나가는 날 (없으면 비워 두세요)</label><input type="date" id="rqPdate">' +
+        '<div class="hint">위 날짜에는 내가 쉬고 바꿀 직원이 나옵니다. 아래 날짜에는 그 직원이 쉬고 내가 나옵니다.</div></div>' +
+        '<div id="rqTimeBox"><label class="k">시간 (바뀌는 시각만)</label><div class="two"><input type="time" id="rqStart"> ~ <input type="time" id="rqEnd"></div>' +
+        '<div class="hint" id="rqTimeHint"></div></div>' +
+        '<label class="k">사유 (선택)</label><input id="rqMemo" maxlength="100" placeholder="예: 병원 진료">' +
+        '</div><button style="margin-top:18px" onclick="sendReq()">신청하기</button>' +
+        '<div id="rqOut" class="sub"></div><div id="rqList" class="list">내 신청 불러오는 중입니다</div>' +
+        (TAG ? '' : '<button class="ghost" onclick="homeView()">처음 화면</button>'));
+      rqType(RQ.type);
+      loadMyReqs();
+    }).catch(function (e) { fail(e && e.message ? e.message : '연결 오류'); });
+  };
+  window.rqType = function (x) {
+    RQ.type = x;
+    Array.prototype.forEach.call(document.querySelectorAll('#rqTypes span'), function (e) { e.classList.toggle('on', e.textContent === x); });
+    document.getElementById('rqToBox').style.display = x === '연차' ? '' : 'none';
+    document.getElementById('rqSwapBox').style.display = x === '근무교환' ? '' : 'none';
+    document.getElementById('rqTimeBox').style.display = TIMED[x] ? '' : 'none';
+    document.getElementById('rqDateK').textContent = x === '근무교환' ? '내가 쉬는 날' : '날짜';
+    document.getElementById('rqTimeHint').textContent = x === '반차' ? '오후 반차는 출근 시각, 오전 반차는 퇴근 시각만 넣어도 됩니다.' : '평소와 다른 시각만 넣어 주세요.';
+  };
+  window.sendReq = function () {
+    var v = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+    var x = RQ.type;
+    var ch = { type: x, date: v('rqDate'), to: x === '연차' ? v('rqTo') : '', start: TIMED[x] ? v('rqStart') : '', end: TIMED[x] ? v('rqEnd') : '',
+      partner: x === '근무교환' ? v('rqPartner') : '', pdate: x === '근무교환' ? v('rqPdate') : '', memo: v('rqMemo') };
+    var out = document.getElementById('rqOut');
+    out.className = 'sub'; out.textContent = '보내는 중입니다';
+    call('apiRequestChange', token(), ch).then(function (r) {
+      if (!r.ok) { out.className = 'sub err'; out.textContent = r.msg; return; }
+      out.className = 'sub ok'; out.textContent = '신청했습니다. 원장님 승인을 기다립니다.';
+      document.getElementById('rqMemo').value = '';
+      loadMyReqs();
+    }).catch(function (e) { out.className = 'sub err'; out.textContent = e && e.message ? e.message : '연결 오류'; });
+  };
+  function reqLine(q, me) {
+    var t = esc(q.date) + (q.to ? ' ~ ' + esc(q.to) : '');
+    if (q.type === '근무교환') t += q.name === me ? ' 쉼, ' + esc(q.partner) + ' 님과 교환' + (q.pdate ? ' (' + esc(q.pdate) + ' 내가 근무)' : '')
+      : ' ' + esc(q.name) + ' 님 대신 근무' + (q.pdate ? ', ' + esc(q.pdate) + ' 쉼' : '');
+    if (q.start || q.end) t += ' ' + esc(q.start) + '~' + esc(q.end);
+    return t;
+  }
+  function loadMyReqs() {
+    call('apiMyRequests', token()).then(function (r) {
+      var box = document.getElementById('rqList');
+      if (!box) return;
+      if (!r.ok || !r.list.length) { box.innerHTML = '내 신청 없음'; return; }
+      window.MYRQ = r.list;
+      box.innerHTML = '내 신청' + r.list.map(function (q, i) {
+        return '<div class="req">' + esc(q.type) + '<span class="st st-' + esc(q.status) + '">' + esc(q.status) + '</span><br>' + reqLine(q, r.name) +
+          (q.status === '대기' && q.name === r.name ? ' <button class="linkbtn" onclick="cancelReq(' + i + ')">취소</button>' : '') + '</div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  window.cancelReq = function (i) {
+    var q = window.MYRQ[i];
+    call('apiCancelRequest', token(), q.row).then(function () { loadMyReqs(); }).catch(function () {});
+  };
+
+  window.start = function () {
+    if (MODE === 'req') return reqView();
+    if (!TAG) return homeView();
+    if (!token()) return registerView();
+    punch();
+  };
+  start();
+</script>
+</body>
+</html>
