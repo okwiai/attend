@@ -128,17 +128,30 @@
         if (r.code === 'NOT_REGISTERED') { registerView(); return; }
         return fail(r.msg);
       }
+      if (r.choice) return choiceView(r);
       var cls = r.type === '출근' ? 'ok' : 'warn';
       var loc = r.judge === '확인' ? '<span class="badge b-ok">한의원 위치 확인</span>'
         : '<span class="badge b-warn">위치 ' + esc(r.judge) + ' · 원장님이 확인합니다</span>';
-      var other = r.type === '출근' ? '퇴근' : '출근';
+      var other = r.fixTo || '';
       show('<div class="mid">' + esc(r.name) + '님</div>' +
         '<div class="big ' + cls + '">' + esc(r.type) + ' ' + esc(r.time) + '</div>' +
         (r.duplicate ? '<div class="sub">방금 기록한 내용입니다. 새로 기록하지 않았습니다.</div>' : '') +
         (r.note ? '<div class="sub">' + esc(r.note) + '</div>' : '') + loc +
-        '<button class="ghost" onclick="fixLast(\'' + other + '\')">잘못 찍혔어요 · ' + other + '으로 바꾸기</button>' + REQ_BTN);
+        (other ? '<button class="ghost" onclick="fixLast(\'' + other + '\')">잘못 찍혔어요 · ' + other + '으로 바꾸기</button>' : '') + REQ_BTN);
     }).catch(function (e) { fail(e && e.message ? e.message : '연결 오류'); });
   }
+  // 이미 출근한 뒤 다시 찍었을 때: 출근은 그대로 두고 할 일을 고르게 한다
+  function choiceView(r) {
+    var today = '출근 ' + esc(r.inTime) + (r.outTime ? '<br>퇴근 ' + esc(r.outTime) : '');
+    show('<div class="mid">' + esc(r.name) + '님</div>' +
+      '<div class="sub">오늘은 이미 출근을 찍었습니다. 출근 시각은 바뀌지 않습니다.</div>' +
+      '<div class="list">오늘<br>' + today + '</div>' +
+      '<div class="sub">무엇을 하시겠어요?</div>' +
+      '<button style="margin-top:10px" onclick="punchOut()">' + (r.outTime ? '퇴근 시각 다시 찍기' : '퇴근 찍기' + (r.end ? ' (기준 ' + esc(r.end) + ')' : '')) + '</button>' +
+      REQ_BTN);
+  }
+  window.punchOut = function () { punch('퇴근'); };
+
   window.fixLast = function (type) {
     busy('바꾸는 중입니다');
     call('apiFixLast', token(), TAG, type).then(function (r) {
