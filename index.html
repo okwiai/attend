@@ -224,7 +224,7 @@
     call('apiRequestChange', token(), ch).then(function (r) {
       done();
       if (!r.ok) { out.className = 'sub err'; out.textContent = r.msg; return; }
-      out.className = 'sub ok'; out.textContent = r.duplicate ? '이미 같은 신청이 들어가 있습니다.' : '신청했습니다. 원장님 승인을 기다립니다.';
+      out.className = 'sub ok'; out.textContent = r.duplicate ? '같은 신청이 이미 있습니다. 새로 만들지 않고 사유만 고쳤습니다.' : '신청했습니다. 원장님 승인을 기다립니다.';
       document.getElementById('rqMemo').value = '';
       loadMyReqs();
     }).catch(function (e) { done(); out.className = 'sub err'; out.textContent = e && e.message ? e.message : '연결 오류'; });
