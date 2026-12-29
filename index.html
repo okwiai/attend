@@ -50,7 +50,11 @@
   var QS = new URLSearchParams(location.search);
   var TAG = (QS.get('t') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
   var MODE = QS.get('p') === 'req' ? 'req' : '';
-  var KEY = 'yg_attend_token';
+  // 다른 한의원은 b=지점코드. 없으면 연결한의원. 폰 등록값은 한의원마다 따로 저장한다.
+  var BRANCH = (QS.get('b') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toLowerCase();
+  var KEY = BRANCH ? 'yg_attend_token_' + BRANCH : 'yg_attend_token';
+  var brandEl = document.querySelector('.brand');
+  if (BRANCH && brandEl) { brandEl.textContent = '출퇴근'; document.title = '출퇴근 체크'; }
   var view = document.getElementById('view');
 
   function token() {
@@ -69,7 +73,7 @@
     return fetch(API, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn: fn, args: args }),
+      body: JSON.stringify(BRANCH ? { fn: fn, args: args, b: BRANCH } : { fn: fn, args: args }),
       credentials: 'omit',
       redirect: 'follow',
       cache: 'no-store'
@@ -78,6 +82,7 @@
       return r.json();
     }).then(function (j) {
       if (!j.ok) throw new Error(j.error || '서버 오류');
+      if (BRANCH && j.clinic && brandEl) brandEl.textContent = j.clinic + ' 출퇴근';
       return j.result;
     });
   }
@@ -88,6 +93,7 @@
 
   function getLocation() {
     return new Promise(function (resolve) {
+      if (BRANCH) return resolve({ geo: 'off' }); // 다른 한의원은 위치를 묻지 않는다
       if (!navigator.geolocation) return resolve({ geo: 'unsupported' });
       var done = false;
       var timer = setTimeout(function () { if (!done) { done = true; resolve({ geo: 'timeout' }); } }, 9000);
@@ -130,7 +136,7 @@
       }
       if (r.choice) return choiceView(r);
       var cls = r.type === '출근' ? 'ok' : 'warn';
-      var loc = r.judge === '확인' ? '<span class="badge b-ok">한의원 위치 확인</span>'
+      var loc = r.judge === '위치끔' ? '' : r.judge === '확인' ? '<span class="badge b-ok">한의원 위치 확인</span>'
         : '<span class="badge b-warn">위치 ' + esc(r.judge) + ' · 원장님이 확인합니다</span>';
       var other = r.fixTo || '';
       show('<div class="mid">' + esc(r.name) + '님</div>' +
