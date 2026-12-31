@@ -266,9 +266,25 @@
     call('apiCancelRequest', token(), q.row).then(function () { loadMyReqs(); }).catch(function () {});
   };
 
+  // 태그로 연 주소(t=키)는 한 번만 쓴다. 주소에서 키를 지워 두면 브라우저를 다시 열거나 새로고침해도 다시 기록되지 않는다.
+  function forgetTag() {
+    try {
+      var u = new URL(location.href);
+      if (u.searchParams.has('t')) { u.searchParams.delete('t'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+    } catch (e) {}
+  }
+  // 새로고침·뒤로가기·탭 복원으로 다시 열린 화면인지 본다. 이때는 기록하지 않는다.
+  function reopened() {
+    try {
+      var n = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      return !!(n && (n.type === 'reload' || n.type === 'back_forward'));
+    } catch (e) { return false; }
+  }
   window.start = function () {
     if (MODE === 'req') return reqView();
     if (!TAG) return homeView();
+    forgetTag();
+    if (reopened()) return homeView();
     if (!token()) return registerView();
     punch();
   };
